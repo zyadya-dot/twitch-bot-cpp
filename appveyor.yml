@@ -1,0 +1,91 @@
+version: 1.0.{build}
+
+image: Visual Studio 2022
+
+environment:
+  VCPKG_ROOT: C:\vcpkg
+  QT_VERSION: 6.7.0
+  VCPKG_BINARY_SOURCES: 'clear'
+
+cache:
+  - C:\vcpkg\installed
+
+install:
+  # Install Qt6
+  - ps: |
+      Write-Host "Installing Qt6..." -ForegroundColor Green
+      choco install qt -y --version=6.7.0
+      $env:QT_PATH = "C:\Qt\6.7.0\msvc2022_64"
+      Write-Host "Qt6 installed at: $env:QT_PATH" -ForegroundColor Green
+
+  # Setup vcpkg
+  - ps: |
+      Write-Host "Setting up vcpkg..." -ForegroundColor Green
+      if (-not (Test-Path $env:VCPKG_ROOT)) {
+        git clone https://github.com/Microsoft/vcpkg.git $env:VCPKG_ROOT
+      }
+      cd $env:VCPKG_ROOT
+      .\bootstrap-vcpkg.bat
+      .\vcpkg integrate install
+      Write-Host "vcpkg ready" -ForegroundColor Green
+
+  # Install dependencies
+  - ps: |
+      Write-Host "Installing dependencies..." -ForegroundColor Green
+      cd $env:VCPKG_ROOT
+      .\vcpkg install curl:x64-windows-static nlohmann-json:x64-windows-static sqlite3:x64-windows-static
+      Write-Host "Dependencies installed" -ForegroundColor Green
+
+build_script:
+  - ps: |
+      Write-Host "Creating build directory..." -ForegroundColor Green
+      cd $env:APPVEYOR_BUILD_FOLDER
+      if (Test-Path "build") {
+        Remove-Item -Recurse -Force "build"
+      }
+      mkdir build
+      cd build
+
+      Write-Host "Running CMake..." -ForegroundColor Green
+      $Qt6Path = "C:\Qt\6.7.0\msvc2022_64"
+      cmake .. `
+        -G "Visual Studio 17 2022" `
+        -A x64 `
+        -DCMAKE_BUILD_TYPE=Release `
+        -DQt6_DIR="$Qt6Path\lib\cmake\Qt6" `
+        -DCMAKE_PREFIX_PATH="$Qt6Path;$env:VCPKG_ROOT\installed\x64-windows-static" `
+        -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" `
+        -DVCPKG_TARGET_TRIPLET="x64-windows-static"
+
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "CMake failed!" -ForegroundColor Red
+        exit 1
+      }
+
+      Write-Host "Building project..." -ForegroundColor Green
+      cmake --build . --config Release -j 4
+
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "Build failed!" -ForegroundColor Red
+        exit 1
+      }
+
+      Write-Host "Build successful!" -ForegroundColor Green
+      $exePath = "Release\twitch-bot-cpp.exe"
+      if (Test-Path $exePath) {
+        $fileSize = (Get-Item $exePath).Length / 1MB
+        Write-Host "Executable size: $([math]::Round($fileSize, 2)) MB" -ForegroundColor Green
+      }
+
+artifacts:
+  - path: build\Release\twitch-bot-cpp.exe
+    name: twitch-bot-cpp.exe
+
+on_success:
+  - ps: |
+      Write-Host "Build completed successfully!" -ForegroundColor Green
+      Write-Host "Download the EXE from Artifacts" -ForegroundColor Green
+
+on_failure:
+  - ps: |
+      Write-Host "Build failed. Check logs above." -ForegroundColor Red

@@ -1,0 +1,4 @@
+/home/ubuntu/twitch-bot-cpp/build/CMakeFiles/twitch-bot-cpp.dir
+/home/ubuntu/twitch-bot-cpp/build/CMakeFiles/edit_cache.dir
+/home/ubuntu/twitch-bot-cpp/build/CMakeFiles/rebuild_cache.dir
+/home/ubuntu/twitch-bot-cpp/build/CMakeFiles/twitch-bot-cpp_autogen.dir
